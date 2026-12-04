@@ -44,7 +44,7 @@ from typing import Any
 # confirmacao, entao a migracao real nao chegava nem a perguntar.
 for _fluxo in (sys.stdout, sys.stderr):
     try:
-        _fluxo.reconfigure(encoding="utf-8", errors="replace")
+        _fluxo.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
     except (AttributeError, ValueError):  # pragma: no cover - stream sem suporte
         pass
 

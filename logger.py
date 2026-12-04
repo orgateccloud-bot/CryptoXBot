@@ -68,7 +68,7 @@ def _configurar_stdlog() -> None:
         return
     h = logging.StreamHandler()
     h.setFormatter(_FormatterComExtra("%(asctime)s [%(levelname)s] %(name)s: %(message)s"))
-    h._bxbot = True  # marca para não duplicar em reimport/reload
+    h._bxbot = True  # type: ignore[attr-defined]  # marca para não duplicar em reimport/reload
     _stdlog.addHandler(h)
     _stdlog.setLevel(logging.INFO)
     _stdlog.propagate = False  # evita eco no root

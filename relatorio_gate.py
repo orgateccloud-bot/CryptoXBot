@@ -35,7 +35,7 @@ DB_PATH_DEFAULT = os.path.join("data", "btc_data.db")
 # nao decidiu nada.
 for _fluxo in (sys.stdout, sys.stderr):
     try:
-        _fluxo.reconfigure(encoding="utf-8", errors="replace")
+        _fluxo.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
     except (AttributeError, ValueError):  # pragma: no cover - stream sem suporte
         pass
 MIN_TRADES = 30

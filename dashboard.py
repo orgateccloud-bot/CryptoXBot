@@ -22,6 +22,7 @@ import sys
 import threading
 import time
 from datetime import datetime
+from typing import Any
 
 import requests
 import websocket
@@ -47,7 +48,7 @@ from config.runtime_settings import (
 # ha console, por isso o servico 24/7 nunca sentiu). Mesma guarda dos scripts.
 for _fluxo in (sys.stdout, sys.stderr):
     try:
-        _fluxo.reconfigure(encoding="utf-8", errors="replace")
+        _fluxo.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
     except (AttributeError, ValueError):  # pragma: no cover
         pass
 
@@ -179,9 +180,9 @@ def _estado_inicial(symbol):
 
 
 estados = {s: _estado_inicial(s) for s in PARES_ATIVOS}
-trades_recentes = []
-preco_historico = {s: [] for s in PARES_ATIVOS}
-eventos_sistema = []  # lista de eventos em tempo real (max 200)
+trades_recentes: list[dict[str, Any]] = []
+preco_historico: dict[str, list[Any]] = {s: [] for s in PARES_ATIVOS}
+eventos_sistema: list[dict[str, Any]] = []  # lista de eventos em tempo real (max 200)
 _lock = threading.Lock()
 
 

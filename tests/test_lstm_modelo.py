@@ -121,9 +121,7 @@ class TestRotuloBarreiraTripla:
 
         entrada = f[t - 1]
         # sanidade: o rótulo ANTIGO diria positivo para a entrada em t-1
-        assert max(f[t : t + lstm_modelo.JANELA_FUTURA + 1]) >= entrada * (
-            1 + lstm_modelo.ALVO_PCT
-        )
+        assert max(f[t : t + lstm_modelo.JANELA_FUTURA + 1]) >= entrada * (1 + lstm_modelo.ALVO_PCT)
         # a barreira tripla diz: o trade morreu no stop antes do rali
         assert y[t - 1 - PRIMEIRO_IDX_ROTULADO] == 0
         # e quem entra DEPOIS do stop pega o rali — a ordem do caminho importa

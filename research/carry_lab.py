@@ -27,6 +27,7 @@ import os
 import sqlite3
 from collections import defaultdict
 from datetime import datetime, timezone
+from typing import Any
 
 import numpy as np
 
@@ -104,7 +105,7 @@ def variante_A(ts, rate) -> dict:
     anualizado = ret_capital / anos if anos > 0 else 0.0
 
     # mensal: soma do funding no mês / capital (custo alocado no 1º mês)
-    por_mes = defaultdict(float)
+    por_mes: defaultdict[Any, float] = defaultdict(float)
     for t, r in zip(ts, rate):
         por_mes[_mes(t)] += r
     meses = sorted(por_mes)
@@ -117,8 +118,8 @@ def variante_A(ts, rate) -> dict:
     pior_mes_nome = meses[int(vals.argmin())] if len(vals) else "—"
 
     # por ano: retorno anualizado do ano e funding médio (identifica regime adverso)
-    por_ano_soma = defaultdict(float)
-    por_ano_n = defaultdict(int)
+    por_ano_soma: defaultdict[Any, float] = defaultdict(float)
+    por_ano_n: defaultdict[Any, int] = defaultdict(int)
     for t, r in zip(ts, rate):
         por_ano_soma[_ano(t)] += r
         por_ano_n[_ano(t)] += 1

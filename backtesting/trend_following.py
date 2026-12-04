@@ -339,7 +339,7 @@ def curva_carteira(intervalo="1d", holdout=False, capital_por_ativo=1000.0) -> d
 
     equity = [capital_inicial]
     cap = capital_inicial
-    anos_pnl = defaultdict(float)
+    anos_pnl: defaultdict[int, float] = defaultdict(float)
     for ts_saida, pnl in eventos:
         cap += pnl
         equity.append(cap)

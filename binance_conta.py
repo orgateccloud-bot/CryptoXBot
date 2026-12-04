@@ -30,6 +30,7 @@ import hashlib
 import hmac
 import threading
 import time
+from typing import Any
 
 import requests
 
@@ -103,7 +104,7 @@ def ler_conta(timeout: int = TIMEOUT_PADRAO) -> dict:
                            CHAVE; a da chave está em /sapi/v1/account/
                            apiRestrictions -> enableSpotAndMarginTrading)
     """
-    vazio = {
+    vazio: dict[str, Any] = {
         "ok": False,
         "autenticado": False,
         "erro": None,
@@ -115,7 +116,7 @@ def ler_conta(timeout: int = TIMEOUT_PADRAO) -> dict:
         return {**vazio, "erro": "chave de API ausente ou placeholder"}
 
     try:
-        params = {"timestamp": timestamp_ms(), "recvWindow": RECV_WINDOW_MS}
+        params: dict[str, Any] = {"timestamp": timestamp_ms(), "recvWindow": RECV_WINDOW_MS}
         params["signature"] = _assinar(params)
         r = requests.get(
             f"{BASE_URL}/api/v3/account",
@@ -182,7 +183,7 @@ def restricoes_chave(timeout: int = TIMEOUT_PADRAO) -> dict:
     if not chave_configurada():
         return {"ok": False, "erro": "chave de API ausente ou placeholder"}
     try:
-        params = {"timestamp": timestamp_ms(), "recvWindow": RECV_WINDOW_MS}
+        params: dict[str, Any] = {"timestamp": timestamp_ms(), "recvWindow": RECV_WINDOW_MS}
         params["signature"] = _assinar(params)
         r = requests.get(
             f"{BASE_URL}/sapi/v1/account/apiRestrictions",

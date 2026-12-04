@@ -56,10 +56,15 @@ jobs:
         run: flake8 . --count --statistics --show-source
 
       - name: Run MyPy (type checking)
-        run: mypy . --ignore-missing-imports || true
+        # Sem `|| true`: com `|| true` o mypy nem chegava a checar (parava em
+        # "Duplicate module named conftest") e ninguem via. Config em
+        # pyproject.toml [tool.mypy]; o codigo vivo esta em zero erros.
+        run: mypy .
 
       - name: Run Bandit (security check)
-        run: bandit -r . -ll || true
+        # Sem `|| true` e com o mesmo config do pre-commit (.bandit exclui
+        # tests/ e _legado/). -ll = so severidade media/alta reprova.
+        run: bandit -c .bandit -r . -ll
 
   test:
     name: Tests - Python ${{ matrix.python-version }}
