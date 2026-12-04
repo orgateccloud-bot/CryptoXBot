@@ -77,6 +77,8 @@ def _decimais(valor_str: str) -> int:
     """Nº de casas decimais de um passo tipo '0.01' -> 2, '1' -> 0."""
     d = Decimal(valor_str).normalize()
     exp = d.as_tuple().exponent
+    if not isinstance(exp, int):  # NaN/Infinity: nao e um passo valido
+        raise ValueError(f"passo invalido: {valor_str!r}")
     return -exp if exp < 0 else 0
 
 
@@ -938,6 +940,28 @@ class Executor:
                 return status
             time.sleep(self._maker_poll_s)
 
+    def _alertar_maker_ordem_viva(self, order_id, status):
+        """Cancel do maker nao confirmado e ordem nao terminal: ela pode seguir
+        viva no book e preencher depois, fora da posicao que o bot conhece.
+        Escala (bot_event CRITICAL) em vez de so imprimir."""
+        msg = (
+            f"{self.symbol}: LIMIT_MAKER orderId={order_id} NAO confirmou cancelamento "
+            f"(status={status.get('status')}, executedQty={status.get('executedQty')}). "
+            f"Re-quote abortado; conferir/cancelar manualmente na Binance."
+        )
+        print(f"\033[91m[EXEC] {msg}\033[0m")
+        health.increment_metric("ordens_erro")
+        try:
+            database.salvar_bot_event(
+                "maker_cancel_nao_confirmado",
+                msg,
+                service="executor",
+                symbol=self.symbol,
+                severity="CRITICAL",
+            )
+        except Exception:
+            print("[EXEC] AVISO: bot_event maker_cancel_nao_confirmado nao foi gravado")
+
     def _entrar_maker(self, qty_alvo):
         """Entrada post-only com re-quote. Preenchimentos parciais são ACUMULADOS
         (a posição usa o qty realmente executado, não o pedido).
@@ -966,8 +990,20 @@ class Executor:
             status = self._aguardar_fill(order_id, resp)
             st = status.get("status")
 
+            ordem_viva = False
             if st != "FILLED":
-                self._cancelar_ordem_exchange(order_id)  # libera o restante
+                # O retorno do cancel era DESCARTADO (PREPARACAO_MODO_REAL §3 #2).
+                # Dois buracos: (a) um fill entre o ultimo poll e o cancel sumia
+                # da posicao, porque `status` era o do poll, anterior ao cancel;
+                # (b) se o cancel falhasse, a ordem seguia VIVA no book e o
+                # re-quote colocava uma SEGUNDA LIMIT_MAKER em cima dela.
+                cancelou = self._cancelar_ordem_exchange(order_id)
+                # Estado pos-cancel: e ele que traz o executedQty definitivo.
+                final = self._status_ordem(order_id)
+                if final:
+                    status = final
+                    st = status.get("status")
+                ordem_viva = not cancelou and st not in _STATUS_TERMINAL
 
             exec_qty = float(status.get("executedQty", 0) or 0)
             if exec_qty > 0:
@@ -975,6 +1011,10 @@ class Executor:
                 custo += cqq if cqq > 0 else exec_qty * bid
                 preenchido += exec_qty
                 restante = self._arredondar_qty(qty_alvo - preenchido)
+
+            if ordem_viva:
+                self._alertar_maker_ordem_viva(order_id, status)
+                break  # nunca re-quotar com uma ordem possivelmente viva no book
 
             if st == "FILLED" or restante < self._min_qty:
                 break
