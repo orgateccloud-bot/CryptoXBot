@@ -26,6 +26,8 @@ import requests
 
 API_URL = "https://api.alternative.me/fng/?limit=3&format=json"
 CACHE_TTL_S = 900  # 15 minutos
+# Em falha da API, a ultima leitura boa vale ate esta idade (o indice e diario).
+STALE_MAX_S = 36 * 3600
 
 # Limites de operacao
 MEDO_EXTREMO_MAX = 24  # abaixo disso: nao operar
@@ -124,17 +126,49 @@ def obter():
         return novo
 
     except Exception as e:
-        # Em caso de falha, retorna neutro (nao bloqueia o bot)
-        return {
-            "valor": 50,
-            "classificacao": "Neutral",
-            "classificacao_pt": "Neutro (offline)",
-            "pode_operar": True,
-            "reducao_alvo": False,
-            "motivo": f"Fear & Greed indisponivel ({e}) — assumindo Neutro",
-            "historico": [],
-            "timestamp": datetime.now(),
-        }
+        return _resposta_em_falha(e)
+
+
+def _resposta_em_falha(erro: Exception) -> dict:
+    """Fail-CLOSED (PREPARACAO_MODO_REAL §3 #6).
+
+    Antes, qualquer falha virava `valor=50 / pode_operar=True`: 50 cai na zona
+    ideal de `score._score_fear_greed` (100 pontos), entao a API fora do ar
+    ENTREGAVA os 8 pontos do componente de graca e desligava os vetos de Medo
+    Extremo / Ganancia Extrema.
+
+    Agora: (1) se ha leitura boa recente (o indice e diario), reusa-a marcada
+    como desatualizada — as regras dela continuam valendo; (2) sem leitura
+    utilizavel, `indisponivel=True` + `pode_operar=False`, e o score zera o
+    componente. `valor` segue numerico (50) so por compatibilidade de exibicao
+    — quem decide deve olhar `indisponivel`, nunca o 50.
+    """
+    with _cache_lock:
+        ultimo = dict(_cache) if _cache.get("timestamp") else None
+    if ultimo is not None:
+        idade = (datetime.now() - ultimo["timestamp"]).total_seconds()
+        if idade <= STALE_MAX_S:
+            ultimo["desatualizado"] = True
+            ultimo["motivo"] = (
+                f"{ultimo['motivo']} [leitura de {idade / 3600:.1f}h atras — "
+                f"API indisponivel: {erro}]"
+            )
+            return ultimo
+
+    return {
+        "valor": 50,
+        "classificacao": "Unavailable",
+        "classificacao_pt": "Indisponivel",
+        "pode_operar": False,
+        "reducao_alvo": False,
+        "indisponivel": True,
+        "motivo": (
+            f"Fear & Greed indisponivel ({erro}) — sem leitura recente, "
+            f"veto de sentimento ATIVO"
+        ),
+        "historico": [],
+        "timestamp": datetime.now(),
+    }
 
 
 def imprimir():
