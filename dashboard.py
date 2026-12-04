@@ -28,7 +28,7 @@ import requests
 import websocket
 from flask import Flask, jsonify, render_template, request, send_from_directory
 from flask_cors import CORS
-from flask_socketio import SocketIO
+from flask_socketio import SocketIO, emit
 
 import database
 from config.runtime_settings import (
@@ -1571,13 +1571,36 @@ def pagina_backtest():
     return render_template("backtest.html")
 
 
+def _token_socket_ok(auth: Any) -> bool:
+    """Mesmo contrato do `_exigir_token_api`, para o /socket.io.
+
+    O token so protegia /api/*: com DASHBOARD_TOKEN setado, o WebSocket seguia
+    aberto e transmitia preco, sinal e estado da posicao a quem conectasse.
+    Aceita `auth={"token": ...}` (cliente socket.io), Bearer ou ?token=.
+    """
+    if not _DASHBOARD_TOKEN:
+        return True
+    fornecido = ""
+    if isinstance(auth, dict):
+        fornecido = str(auth.get("token") or "")
+    if not fornecido:
+        fornecido = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+    if not fornecido:
+        fornecido = request.args.get("token", "")
+    return _hmac.compare_digest(fornecido, _DASHBOARD_TOKEN)
+
+
 @socketio.on("connect")
-def on_connect():
+def on_connect(auth=None):
+    if not _token_socket_ok(auth):
+        return False  # recusa a conexao (o cliente recebe connect_error)
     for symbol in PARES_ATIVOS:
         with _lock:
             payload = dict(estados[symbol])
         payload["preco_historico"] = list(preco_historico.get(symbol, []))
-        socketio.emit("update", payload)
+        # So para quem conectou: socketio.emit aqui fazia broadcast do estado
+        # inteiro para TODOS os clientes a cada nova conexao.
+        emit("update", payload)
 
 
 def run_dashboard():
