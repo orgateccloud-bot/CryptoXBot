@@ -205,3 +205,104 @@ def test_simulacao_nao_usa_maker(monkeypatch):
     assert ok is True
     assert chamou == []  # maker NAO acionado em simulacao
     executor_mod._precisao_cache.clear()
+
+
+# ── Cancel do laço maker NÃO pode ser ignorado (PREPARACAO_MODO_REAL §3 #2) ──
+
+
+def test_fill_entre_poll_e_cancel_entra_na_posicao(ex, monkeypatch):
+    """O poll viu NEW, mas a ordem preencheu antes do cancel chegar. O estado
+    pos-cancel (FILLED) e que vale — antes esse fill sumia da posicao."""
+    enviadas = []
+
+    def _enviar(*a, **k):
+        enviadas.append(1)
+        return {"orderId": len(enviadas), "status": "NEW", "executedQty": 0}
+
+    monkeypatch.setattr(ex, "_enviar_ordem", _enviar)
+
+    def _status(oid):
+        if oid in ex._cancelados:  # consulta pos-cancel
+            return {"status": "FILLED", "executedQty": 0.01, "cummulativeQuoteQty": 600.0}
+        return {"status": "NEW", "executedQty": 0}
+
+    monkeypatch.setattr(ex, "_status_ordem", _status)
+    r = ex._entrar_maker(0.01)
+    assert r["status"] == "FILLED"
+    assert r["executedQty"] == pytest.approx(0.01)
+    assert len(enviadas) == 1  # nada de re-quote em cima de uma ordem ja preenchida
+
+
+def test_fill_parcial_entre_poll_e_cancel_e_contabilizado(ex, monkeypatch):
+    enviadas = []
+
+    def _enviar(lado, qty, preco, tipo):
+        enviadas.append(qty)
+        return {"orderId": len(enviadas), "status": "NEW", "executedQty": 0}
+
+    def _status(oid):
+        if oid == 1 and 1 in ex._cancelados:  # 1a: parcial descoberto so no pos-cancel
+            return {"status": "CANCELED", "executedQty": 0.004, "cummulativeQuoteQty": 240.0}
+        if oid == 2:
+            return {"status": "FILLED", "executedQty": 0.006, "cummulativeQuoteQty": 360.0}
+        return {"status": "NEW", "executedQty": 0}
+
+    monkeypatch.setattr(ex, "_enviar_ordem", _enviar)
+    monkeypatch.setattr(ex, "_status_ordem", _status)
+    r = ex._entrar_maker(0.01)
+    assert r["status"] == "FILLED"
+    assert r["executedQty"] == pytest.approx(0.01)
+    assert enviadas[1] == pytest.approx(0.006)  # re-quote pediu so o restante
+
+
+def test_cancel_falho_com_ordem_viva_nao_requota_e_escala(ex, monkeypatch):
+    """Cancel nao confirmado + ordem ainda NEW: re-quotar deixaria DUAS
+    LIMIT_MAKER vivas. Tem que parar e gravar bot_event CRITICAL."""
+    enviadas = []
+
+    def _enviar(*a, **k):
+        enviadas.append(1)
+        return {"orderId": len(enviadas), "status": "NEW", "executedQty": 0}
+
+    eventos = []
+    monkeypatch.setattr(ex, "_enviar_ordem", _enviar)
+    monkeypatch.setattr(ex, "_status_ordem", lambda oid: {"status": "NEW", "executedQty": 0})
+    monkeypatch.setattr(ex, "_cancelar_ordem_exchange", lambda oid: False)
+    monkeypatch.setattr(
+        executor_mod.database,
+        "salvar_bot_event",
+        lambda tipo, msg, **k: eventos.append((tipo, k.get("severity"))),
+    )
+    r = ex._entrar_maker(0.01)
+    assert "erro" in r
+    assert len(enviadas) == 1  # nenhum re-quote
+    assert ("maker_cancel_nao_confirmado", "CRITICAL") in eventos
+
+
+def test_cancel_falho_mas_ordem_terminal_segue_normal(ex, monkeypatch):
+    """Cancel falhou porque a ordem ja tinha expirado (terminal): nao ha ordem
+    viva, o re-quote e seguro e nada deve ser escalado."""
+    enviadas = []
+
+    def _enviar(*a, **k):
+        enviadas.append(1)
+        return {"orderId": len(enviadas), "status": "NEW", "executedQty": 0}
+
+    respostas = {1: {"status": "EXPIRED", "executedQty": 0}}
+    eventos = []
+    monkeypatch.setattr(ex, "_enviar_ordem", _enviar)
+    monkeypatch.setattr(
+        ex,
+        "_status_ordem",
+        lambda oid: respostas.get(
+            oid, {"status": "FILLED", "executedQty": 0.01, "cummulativeQuoteQty": 600.0}
+        ),
+    )
+    monkeypatch.setattr(ex, "_cancelar_ordem_exchange", lambda oid: False)
+    monkeypatch.setattr(
+        executor_mod.database, "salvar_bot_event", lambda *a, **k: eventos.append(a)
+    )
+    r = ex._entrar_maker(0.01)
+    assert r["status"] == "FILLED"
+    assert len(enviadas) == 2
+    assert eventos == []

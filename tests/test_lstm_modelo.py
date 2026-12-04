@@ -121,9 +121,7 @@ class TestRotuloBarreiraTripla:
 
         entrada = f[t - 1]
         # sanidade: o rótulo ANTIGO diria positivo para a entrada em t-1
-        assert max(f[t : t + lstm_modelo.JANELA_FUTURA + 1]) >= entrada * (
-            1 + lstm_modelo.ALVO_PCT
-        )
+        assert max(f[t : t + lstm_modelo.JANELA_FUTURA + 1]) >= entrada * (1 + lstm_modelo.ALVO_PCT)
         # a barreira tripla diz: o trade morreu no stop antes do rali
         assert y[t - 1 - PRIMEIRO_IDX_ROTULADO] == 0
         # e quem entra DEPOIS do stop pega o rali — a ordem do caminho importa
@@ -303,8 +301,12 @@ class TestPreverParidadeDeContexto:
         # CONTEXTO_MINIMO velas antes de si.
         limite_exigido = ml_filtro.CONTEXTO_MINIMO + lstm_modelo.SEQ_LEN
         prob, msg, get_mock = self._prever_mockado(limite_exigido)
-        get_mock.assert_called_once()
-        params = get_mock.call_args.kwargs["params"]
+        # So as chamadas de klines: `requests.get` e patchado no modulo inteiro,
+        # entao uma thread de monitor de Executor deixada viva por outro teste
+        # (ticker/price de ETHUSDT) tambem cai neste mock — ja reprovou o CI.
+        chamadas_klines = [c for c in get_mock.call_args_list if "/klines" in c.args[0]]
+        assert len(chamadas_klines) == 1
+        params = chamadas_klines[0].kwargs["params"]
         assert params["limit"] == limite_exigido
         assert params["limit"] >= ml_filtro.CONTEXTO_MINIMO
         assert params["symbol"] == "BTCUSDT"

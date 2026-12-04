@@ -1193,7 +1193,8 @@ def listar_bot_events(
         cursor para o maior deles nao deixa lacuna, e o lote seguinte continua
         de onde este parou.
     """
-    onde, params = [], []
+    onde: list[str] = []
+    params: list[Any] = []
     if severidade:
         onde.append("severity = ?")
         params.append(severidade.upper())

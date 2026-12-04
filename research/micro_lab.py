@@ -35,6 +35,7 @@ import os
 import sqlite3
 import sys
 from datetime import datetime, timezone
+from typing import Any
 
 import numpy as np
 
@@ -42,7 +43,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 for _fluxo in (sys.stdout, sys.stderr):
     try:
-        _fluxo.reconfigure(encoding="utf-8", errors="replace")
+        _fluxo.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
     except (AttributeError, ValueError):  # pragma: no cover
         pass
 
@@ -312,7 +313,7 @@ def registrar_trials(symbol: str, sharpes: list[float]) -> dict:
     """Contador append-only de combinações avaliadas — alimenta o DSR."""
     os.makedirs(DIR_VEREDITOS, exist_ok=True)
     p = _trials_path()
-    dados = {"rodadas": [], "sharpes": []}
+    dados: dict[str, Any] = {"rodadas": [], "sharpes": []}
     if os.path.exists(p):
         with open(p, encoding="utf-8") as fh:
             dados = json.load(fh)

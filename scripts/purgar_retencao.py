@@ -61,7 +61,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 # unica chance de conferir o que vai sair.
 for _fluxo in (sys.stdout, sys.stderr):
     try:
-        _fluxo.reconfigure(encoding="utf-8", errors="replace")
+        _fluxo.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
     except (AttributeError, ValueError):  # pragma: no cover - stream sem suporte
         pass
 

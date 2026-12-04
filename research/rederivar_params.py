@@ -60,6 +60,10 @@ def _ms(data_iso: str) -> int:
 def _grid(rapido: bool):
     """O grid. Fixo aqui de propósito: mudá-lo depois de ver resultado é
     exatamente a proibição do pré-registro."""
+    stops: tuple[float, ...]
+    targets: tuple[float, ...]
+    rsis: tuple[tuple[int, int], ...]
+    scores: tuple[tuple[int, int], ...]
     if rapido:
         stops = (0.015, 0.020, 0.030)
         targets = (0.030, 0.050, 0.060)

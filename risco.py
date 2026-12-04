@@ -13,6 +13,7 @@ import statistics
 import threading
 import time
 from datetime import date, datetime
+from typing import Any
 
 import binance_conta
 import database
@@ -86,7 +87,7 @@ CVAR_LIMITE_POR_REGIME = {
 
 # ── Estado do dia ─────────────────────────────────────────────
 
-_estado_risco = {
+_estado_risco: dict[str, Any] = {
     "capital_inicio_dia": None,
     "pnl_dia": 0.0,
     "data_dia": None,
@@ -199,12 +200,69 @@ def _carregar_estado_persistido():
         pass
 
 
-def persistir_estado():
-    """Persist risk state so Railway restarts do not reset safeguards."""
+# Falha de persistencia e ESCALADA, nao engolida (PREPARACAO_MODO_REAL §3 #5).
+# Antes, `except: pass` deixava a trava permanente / circuit breaker vivos so
+# em memoria: o proximo restart os perdia em silencio e o bot voltava a operar.
+# Alerta na transicao para falha e depois no maximo a cada intervalo (roda a
+# cada fechamento/ciclo; sem debounce viraria flood). Telegram e o canal
+# principal aqui, porque se o banco caiu o bot_event tambem cai.
+PERSISTENCIA_ALERTA_INTERVALO_S = 900  # 15 min
+PERSISTENCIA_TENTATIVAS = 3
+_estado_persistencia: dict[str, Any] = {"em_falha": False, "ultimo_alerta": 0.0}
+_lock_persistencia = threading.Lock()
+
+
+def _registrar_falha_persistencia(erro: Exception | None) -> None:
+    agora = time.time()
+    with _lock_persistencia:
+        novo_episodio = not _estado_persistencia["em_falha"]
+        vencido = (agora - _estado_persistencia["ultimo_alerta"]) > PERSISTENCIA_ALERTA_INTERVALO_S
+        _estado_persistencia["em_falha"] = True
+        if not (novo_episodio or vencido):
+            return
+        _estado_persistencia["ultimo_alerta"] = agora
+
+    travado = bool(_estado_risco.get("travado"))
+    msg = (
+        f"Estado de risco NAO persistido apos {PERSISTENCIA_TENTATIVAS} tentativas: {erro}. "
+        f"travado={travado} bloqueado={bool(_estado_risco.get('bloqueado'))} — "
+        f"as travas valem so em memoria e um restart as perderia."
+    )
+    print(f"\033[91m[RISCO] {msg}\033[0m")
     try:
-        database.salvar_risk_state(_estado_risco)
+        database.salvar_bot_event(
+            "risk_state_sem_persistencia", msg, service="worker", severity="CRITICAL"
+        )
     except Exception:
         pass
+    try:
+        telegram_bot.alerta_circuit_breaker(
+            "Estado de risco nao persistido no banco",
+            acao="Travas/circuit breaker valem so em memoria. NAO reinicie o worker "
+            "antes de o banco voltar; conferir logs.",
+        )
+    except Exception:
+        pass
+
+
+def persistir_estado() -> bool:
+    """Persiste o estado de risco para que um restart nao zere as protecoes.
+    True se gravou. Em falha, tenta de novo e ESCALA (nunca engole calado)."""
+    ultimo_erro: Exception | None = None
+    for tentativa in range(PERSISTENCIA_TENTATIVAS):
+        try:
+            database.salvar_risk_state(_estado_risco)
+            with _lock_persistencia:
+                if _estado_persistencia["em_falha"]:
+                    _estado_persistencia["em_falha"] = False
+                    print("[RISCO] Persistencia do estado de risco restabelecida.")
+            return True
+        except Exception as e:
+            ultimo_erro = e
+            if tentativa < PERSISTENCIA_TENTATIVAS - 1:
+                time.sleep(0.2 * (2**tentativa))
+    _registrar_falha_persistencia(ultimo_erro)
+    return False
 
 
 def _resetar_se_novo_dia():
@@ -448,7 +506,9 @@ def cvar_excede_limite(
     kelly_do_banco())."""
     if len(retornos_pct) < CVAR_MIN_HISTORICO:
         return False, 0.0
-    limite = CVAR_LIMITE_POR_REGIME.get(regime_atual, CVAR_LIMITE_POR_REGIME["INDEFINIDO"])
+    limite = CVAR_LIMITE_POR_REGIME.get(
+        regime_atual or "INDEFINIDO", CVAR_LIMITE_POR_REGIME["INDEFINIDO"]
+    )
     cvar = cvar_historico(retornos_pct, nivel_confianca=nivel_confianca)
     return cvar < limite, cvar
 
@@ -485,7 +545,7 @@ TETO_EXPOSICAO_AGREGADA_PCT = 0.40  # 40% do capital. Maior que o teto de
 CORRELACAO_DEFAULT_AUSENTE = 1.0  # par sem dado -> assume correlacao maxima
 # (conservador: subestimar risco de correlacao e pior que superestimar).
 
-_cache_correlacao = {"matriz": {}, "timestamp": 0.0}  # timestamp=0.0 (nao
+_cache_correlacao: dict[str, Any] = {"matriz": {}, "timestamp": 0.0}  # timestamp=0.0 (nao
 # None) para a checagem de TTL nunca comparar None a float na 1a chamada.
 _lock_correlacao = threading.Lock()  # lock DEDICADO, distinto de _lock_posicoes.
 
@@ -784,7 +844,7 @@ def verificar_volatilidade(symbol="BTCUSDT"):
 # fora do ar geraria uma enxurrada de bot_events. Alerta na transicao para
 # falha e depois no maximo a cada SALDO_ALERTA_INTERVALO_S.
 SALDO_ALERTA_INTERVALO_S = 900  # 15 min
-_estado_saldo = {"em_falha": False, "ultimo_alerta": 0.0, "ultimo_erro": ""}
+_estado_saldo: dict[str, Any] = {"em_falha": False, "ultimo_alerta": 0.0, "ultimo_erro": ""}
 _lock_saldo = threading.Lock()
 
 

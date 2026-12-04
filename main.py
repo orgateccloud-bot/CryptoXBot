@@ -35,6 +35,7 @@ import threading
 import time
 from collections import deque
 from datetime import datetime
+from typing import Any
 
 import websockets
 
@@ -67,7 +68,7 @@ from logger import logger
 # ha console, por isso o servico 24/7 nunca sentiu). Mesma guarda dos scripts.
 for _fluxo in (sys.stdout, sys.stderr):
     try:
-        _fluxo.reconfigure(encoding="utf-8", errors="replace")
+        _fluxo.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
     except (AttributeError, ValueError):  # pragma: no cover
         pass
 
@@ -140,7 +141,7 @@ _lock = threading.Lock()
 # precisa (sempre passava historico_ticks=None, componente CVD do score
 # ficava travado em 50/neutro). maxlen=200 da margem folgada acima do
 # periodo=50 default de _score_cvd sem custo de memoria relevante.
-_historico_ticks_btc = deque(maxlen=200)
+_historico_ticks_btc: deque[dict[str, Any]] = deque(maxlen=200)
 
 # Estado WebSocket
 ws_state = {
@@ -171,7 +172,7 @@ ws_state_depth = {
 _lock_obi = threading.Lock()  # lock DEDICADO, distinto de _lock (mesmo padrao
 # de _lock_correlacao em risco.py) -- @depth e @aggTrade rodam em threads/
 # conexoes WS independentes, sem motivo para serializar uma no estado da outra.
-_obi_historico = deque(maxlen=OBI_JANELA_SUAVIZACAO)
+_obi_historico: deque[float] = deque(maxlen=OBI_JANELA_SUAVIZACAO)
 
 # C-7: shutdown gracioso. O Event e signal-safe (setar dentro de um signal
 # handler e seguro; raise nao e confiavel). _ws_loop guarda o loop asyncio do
@@ -181,7 +182,9 @@ _ws_loop = None
 _ws_loop_depth = None  # loop asyncio da conexao @depth (P1-1), independente de _ws_loop
 
 # Estado por par (executor e scale-in independentes)
-_estado_pares = {}  # symbol → {"executor": Executor, "scale_in": ScaleIn|None}
+_estado_pares: dict[str, dict[str, Any]] = (
+    {}
+)  # symbol → {"executor": Executor, "scale_in": ScaleIn|None}
 
 
 # ── Helpers ────────────────────────────────────────────────────
@@ -239,7 +242,7 @@ def _ws_delay_backoff(falhas_seguidas: int, base: float = 1.0, jitter: float = 0
     return max(0.1, d)
 
 
-_ws_escalado = {}
+_ws_escalado: dict[str, Any] = {}
 
 
 def _ws_escalar_se_persistente(rotulo: str, falhas_seguidas: int, erro: str) -> None:

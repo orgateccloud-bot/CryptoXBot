@@ -332,7 +332,9 @@ def prever(symbol=SYMBOL):
         return None, "Modelo sequencial nao treinado. Rode: python lstm_modelo.py --treinar"
 
     with open(MODEL_PATH, "rb") as f:
-        artefato = pickle.load(f)
+        # Artefato gerado pelo proprio treino local (data/, gitignored, escrita
+        # atomica); nao vem de fonte externa.
+        artefato = pickle.load(f)  # nosec B301
 
     # Artefatos treinados antes de E-7 nao gravavam 'symbol'; eles sao, de fato,
     # BTCUSDT (o treino usava a constante de modulo).

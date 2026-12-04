@@ -56,10 +56,15 @@ jobs:
         run: flake8 . --count --statistics --show-source
 
       - name: Run MyPy (type checking)
-        run: mypy . --ignore-missing-imports || true
+        # Sem `|| true`: com `|| true` o mypy nem chegava a checar (parava em
+        # "Duplicate module named conftest") e ninguem via. Config em
+        # pyproject.toml [tool.mypy]; o codigo vivo esta em zero erros.
+        run: mypy .
 
       - name: Run Bandit (security check)
-        run: bandit -r . -ll || true
+        # Sem `|| true` e com o mesmo config do pre-commit (.bandit exclui
+        # tests/ e _legado/). -ll = so severidade media/alta reprova.
+        run: bandit -c .bandit -r . -ll
 
   test:
     name: Tests - Python ${{ matrix.python-version }}
@@ -124,7 +129,10 @@ jobs:
           # com PYSEC-2026-3447. Sem este pin o job falha por uma dependencia
           # que o projeto nunca declarou.
           python -m pip install --upgrade pip 'setuptools>=83.0.0' wheel
-          pip install pip-audit safety
+          # filelock vem como dependencia das proprias ferramentas (nao do bot);
+          # sem o pin o resolver traz 3.32.x, que o pip-audit reprova com
+          # CVE-2026-112940 (corrigido em 4.2.1).
+          pip install pip-audit safety 'filelock>=4.2.1'
 
       - name: Run pip-audit
         # Sem `|| true`: uma CVE nova em dependencia tem que parar o pipeline.

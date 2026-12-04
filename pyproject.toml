@@ -20,4 +20,8 @@ skip_glob = ["_legado/*", ".venv/*", ".claude/*"]
 python_version = "3.11"
 ignore_missing_imports = true
 warn_unused_ignores = false
-exclude = ["venv", ".venv"]
+# Sem explicit_package_bases o mypy parava no 1o arquivo ("Duplicate module
+# named conftest": raiz x tests/integration) e NAO checava nada — o `|| true`
+# do CI escondia isso. tests/ e _legado/ ficam fora do gate de tipos.
+explicit_package_bases = true
+exclude = ['^venv/', '^\.venv/', '^_legado/', '^tests/', '^\.claude/']

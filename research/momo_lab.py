@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 for _fluxo in (sys.stdout, sys.stderr):
     try:
-        _fluxo.reconfigure(encoding="utf-8", errors="replace")
+        _fluxo.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
     except (AttributeError, ValueError):  # pragma: no cover
         pass
 
@@ -98,6 +98,7 @@ def carregar_diarias(rotulo: str | None = None):
         ts, _m, _n, f, _v = snapshot.carregar_serie(s, "1h", rotulo)
         series[s] = (ts, f)
         ts_comum = ts if ts_comum is None else np.intersect1d(ts_comum, ts)
+    assert ts_comum is not None  # SYMBOLS nunca e vazio
     ts_diario = ts_comum[ts_comum % DIA_MS == 0]
     closes = np.empty((len(ts_diario), len(SYMBOLS)), dtype=float)
     for j, s in enumerate(SYMBOLS):

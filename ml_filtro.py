@@ -395,7 +395,9 @@ def prever(symbol="BTCUSDT"):
             )
 
     with open(path, "rb") as f:
-        artefato = pickle.load(f)
+        # Artefato gerado pelo proprio treino local (data/, gitignored, escrita
+        # atomica); nao vem de fonte externa.
+        artefato = pickle.load(f)  # nosec B301
 
     # E-7: conferir a PROCEDENCIA do artefato. O treino ja gravava 'symbol'
     # dentro do pickle e ninguem conferia — um arquivo renomeado, copiado entre

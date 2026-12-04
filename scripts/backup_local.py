@@ -46,12 +46,13 @@ import shutil
 import sqlite3
 import sys
 from datetime import datetime
+from typing import Any
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 for _fluxo in (sys.stdout, sys.stderr):
     try:
-        _fluxo.reconfigure(encoding="utf-8", errors="replace")
+        _fluxo.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
     except (AttributeError, ValueError):  # pragma: no cover
         pass
 
@@ -95,7 +96,7 @@ def executar_backup(destino: str, manter: int) -> dict:
     carimbo = datetime.now().strftime("%Y%m%dT%H%M%S")
     pasta = os.path.join(destino, f"backup-{carimbo}")
     os.makedirs(pasta, exist_ok=True)
-    resultado = {"pasta": pasta, "itens": [], "erros": []}
+    resultado: dict[str, Any] = {"pasta": pasta, "itens": [], "erros": []}
 
     for rel in BANCOS:
         origem = os.path.join(RAIZ, rel)

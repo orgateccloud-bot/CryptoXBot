@@ -662,13 +662,67 @@ class TestPersistencia:
         risco.persistir_estado()
         assert capturado["pnl_dia"] == 42.0
 
-    def test_persistir_engole_excecao(self, monkeypatch):
+    @pytest.fixture
+    def _falha_db(self, monkeypatch):
+        """Banco fora do ar + coletores de alerta. Sem sleep de backoff."""
+        chamadas = {"salvar": 0}
+        eventos, telegrams = [], []
+
         def _boom(*a, **k):
+            chamadas["salvar"] += 1
             raise RuntimeError("db indisponivel")
 
         monkeypatch.setattr(risco.database, "salvar_risk_state", _boom)
-        # Não deve propagar
+        monkeypatch.setattr(risco.time, "sleep", lambda s: None)
+        monkeypatch.setattr(
+            risco.database,
+            "salvar_bot_event",
+            lambda tipo, msg, **k: eventos.append((tipo, k.get("severity"), msg)),
+        )
+        monkeypatch.setattr(
+            risco.telegram_bot,
+            "alerta_circuit_breaker",
+            lambda motivo, acao: telegrams.append(motivo) or True,
+        )
+        monkeypatch.setitem(risco._estado_persistencia, "em_falha", False)
+        monkeypatch.setitem(risco._estado_persistencia, "ultimo_alerta", 0.0)
+        return chamadas, eventos, telegrams
+
+    def test_persistir_retorna_true_quando_grava(self):
+        assert risco.persistir_estado() is True
+
+    def test_persistir_falho_nao_propaga_mas_escala(self, _falha_db):
+        """Antes: `except: pass` — a trava ficava so em memoria, em silencio."""
+        chamadas, eventos, telegrams = _falha_db
+        _set_estado(travado=True)
+        assert risco.persistir_estado() is False  # nao propaga, mas informa
+        assert chamadas["salvar"] == risco.PERSISTENCIA_TENTATIVAS  # tentou de novo
+        assert len(eventos) == 1
+        tipo, severidade, msg = eventos[0]
+        assert tipo == "risk_state_sem_persistencia"
+        assert severidade == "CRITICAL"
+        assert "travado=True" in msg
+        assert len(telegrams) == 1  # canal independente do banco
+
+    def test_persistir_falho_tem_debounce(self, _falha_db):
+        _chamadas, eventos, telegrams = _falha_db
+        for _ in range(5):
+            risco.persistir_estado()
+        assert len(eventos) == 1 and len(telegrams) == 1  # sem flood
+
+    def test_persistir_recupera_e_novo_episodio_alerta_de_novo(self, _falha_db, monkeypatch):
+        _chamadas, eventos, _t = _falha_db
         risco.persistir_estado()
+        monkeypatch.setattr(risco.database, "salvar_risk_state", lambda *a, **k: None)
+        assert risco.persistir_estado() is True
+        assert risco._estado_persistencia["em_falha"] is False
+
+        def _boom(*a, **k):
+            raise RuntimeError("caiu de novo")
+
+        monkeypatch.setattr(risco.database, "salvar_risk_state", _boom)
+        risco.persistir_estado()
+        assert len(eventos) == 2  # episodio novo = alerta novo, mesmo dentro dos 15 min
 
     def test_carregar_atualiza_estado_quando_salvo(self, monkeypatch):
         # Força recarregar do "banco"

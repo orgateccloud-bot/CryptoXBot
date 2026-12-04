@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 for _fluxo in (sys.stdout, sys.stderr):
     try:
-        _fluxo.reconfigure(encoding="utf-8", errors="replace")
+        _fluxo.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
     except (AttributeError, ValueError):  # pragma: no cover
         pass
 
@@ -86,7 +86,7 @@ def simular_vt(closes_col: np.ndarray, w: int, sigma_alvo: float, custo: float =
         rets_bh.append(rets_d[i + 1])
         exposicoes.append(exp)
         exp_anterior = exp
-    rets_bh = np.array(rets_bh, dtype=float)
+    rets_bh = np.array(rets_bh, dtype=float)  # type: ignore[assignment]
     if len(rets_bh):
         rets_bh[0] -= custo  # perna de entrada do buy-and-hold
     return np.array(rets_vt, dtype=float), rets_bh, np.array(exposicoes, dtype=float)
@@ -145,7 +145,7 @@ def _avaliar_combo(closes: np.ndarray, w: int, alvo: float) -> dict:
                 ),
             }
         )
-    aprovados = sum(a["aprova"] for a in ativos)
+    aprovados = sum(bool(a["aprova"]) for a in ativos)
     return {
         "w": w,
         "sigma_alvo": alvo,

@@ -28,6 +28,7 @@ import os
 import sqlite3
 import sys
 from datetime import datetime, timezone
+from typing import Any
 
 import numpy as np
 from scipy.stats import rankdata
@@ -487,7 +488,7 @@ def teste_permutacao_auc_xgb(
     auc_obs = _auc(yf)
     rng = np.random.default_rng(seed)
     N = len(yf)
-    nulls = []
+    nulls: Any = []
     for _ in range(n_perm):
         off = int(rng.integers(H + 1, N - H - 1))
         nulls.append(_auc(np.concatenate([yf[off:], yf[:off]])))

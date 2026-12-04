@@ -341,7 +341,10 @@ def calcular(
         "mtf": _score_mtf(tend_4h),
         "ml": _score_ml(ml_prob, regime_info.get("regime_final", "INDEFINIDO")),
         "ema": _score_ema(preco, ema20, ema50),
-        "fear_greed": _score_fear_greed(fear_info.get("valor", 50)),
+        # Indisponivel = 0 pontos, nunca o "neutro" 50 (que valeria 100 aqui).
+        "fear_greed": (
+            0 if fear_info.get("indisponivel") else _score_fear_greed(fear_info.get("valor", 50))
+        ),
         "rsi": _score_rsi(rsi, rsi_min, rsi_max),
         "vwap": _score_vwap(preco, vwap_val),
         "volume": _score_volume(vol_rel),
@@ -370,7 +373,11 @@ def calcular(
     bloqueios = []
     if regime_info.get("regime_final") in ("VOLATILIDADE", "LATERAL"):
         bloqueios.append(f"Regime {regime_info['regime_final']}")
-    if fear_info.get("valor", 50) <= 20:
+    if fear_info.get("indisponivel"):
+        # Sem leitura (nem recente em cache): nao da para saber se o mercado esta
+        # em Medo/Ganancia Extremos, entao o veto fica ATIVO (fail-closed).
+        bloqueios.append("Fear&Greed indisponivel (sem leitura recente)")
+    elif fear_info.get("valor", 50) <= 20:
         bloqueios.append(f"Fear&Greed {fear_info['valor']} (Medo Extremo)")
     if fear_info.get("valor", 50) > 80:
         bloqueios.append(f"Fear&Greed {fear_info['valor']} (Ganancia Extrema)")
