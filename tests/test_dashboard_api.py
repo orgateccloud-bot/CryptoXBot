@@ -793,3 +793,33 @@ class TestApiSistema:
         agora = _dt.fromisoformat(d["agora"])
         for rel in d["relogios"]:
             assert _dt.fromisoformat(rel["proximo"]) > agora
+
+
+# ── WebSocket (/socket.io) exige o mesmo token da /api/* ──────────────────────
+
+
+class TestTokenSocket:
+    """Antes, DASHBOARD_TOKEN protegia so /api/*: o /socket.io seguia aberto e
+    transmitia preco, sinal e estado da posicao a quem conectasse."""
+
+    def test_sem_token_configurado_socket_aberto(self, monkeypatch):
+        monkeypatch.setattr(dashboard, "_DASHBOARD_TOKEN", "")
+        with dashboard.app.test_request_context("/socket.io/"):
+            assert dashboard._token_socket_ok(None) is True
+
+    def test_token_configurado_recusa_conexao_sem_token(self, monkeypatch):
+        monkeypatch.setattr(dashboard, "_DASHBOARD_TOKEN", "tok-socket")
+        with dashboard.app.test_request_context("/socket.io/"):
+            assert dashboard._token_socket_ok(None) is False
+            assert dashboard._token_socket_ok({"token": "errado"}) is False
+
+    def test_token_valido_por_auth_bearer_ou_query(self, monkeypatch):
+        monkeypatch.setattr(dashboard, "_DASHBOARD_TOKEN", "tok-socket")
+        with dashboard.app.test_request_context("/socket.io/"):
+            assert dashboard._token_socket_ok({"token": "tok-socket"}) is True
+        with dashboard.app.test_request_context(
+            "/socket.io/", headers={"Authorization": "Bearer tok-socket"}
+        ):
+            assert dashboard._token_socket_ok(None) is True
+        with dashboard.app.test_request_context("/socket.io/?token=tok-socket"):
+            assert dashboard._token_socket_ok(None) is True

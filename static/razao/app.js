@@ -42,7 +42,7 @@ function _avisoTravaAPI(travada, comToken) {
   }
   chip.textContent = comToken
     ? '⚠ token RECUSADO pelo servidor — confira o valor colado na aba 7 (Mesa)'
-    : '⚠ leituras de API travadas — exigem DASHBOARD_TOKEN · arme na aba 7 (Mesa) · o pregão ao vivo (socket) segue';
+    : '⚠ leituras travadas — API e pregão ao vivo exigem DASHBOARD_TOKEN · arme na aba 7 (Mesa)';
   chip.style.display = travada ? 'block' : 'none';
 }
 function _erroApi(status, comToken) {
@@ -844,8 +844,11 @@ if (_mesaTokenInput && sessionStorage.getItem('bxbot-mesa-token')) {
   _mesaTokenInput.value = sessionStorage.getItem('bxbot-mesa-token');
 }
 if (_mesaTokenInput) {
-  _mesaTokenInput.addEventListener('change', () =>
-    sessionStorage.setItem('bxbot-mesa-token', _mesaTokenInput.value.trim()));
+  _mesaTokenInput.addEventListener('change', () => {
+    sessionStorage.setItem('bxbot-mesa-token', _mesaTokenInput.value.trim());
+    // socket e declarado mais abaixo; no evento 'change' ele ja existe.
+    if (typeof socket !== 'undefined') { socket.disconnect(); socket.connect(); }
+  });
 }
 
 function _mesaAviso(texto, erro) {
@@ -1157,7 +1160,14 @@ async function _conexaoSilenciosa() {
 // ── relógio + socket ────────────────────────────────────────────
 setInterval(() => { el('header-time').textContent = new Date().toLocaleTimeString('pt-BR'); }, 1000);
 
-const socket = io();
+// Com DASHBOARD_TOKEN no servidor o socket tambem exige o token (antes so a
+// /api/* exigia e o pregao ao vivo vazava). O callback de `auth` e relido a
+// cada (re)conexao, entao colar o token na aba 7 basta: reconectamos abaixo.
+const socket = io({ auth: cb => cb({ token: sessionStorage.getItem('bxbot-mesa-token') || '' }) });
+socket.on('connect_error', () => {
+  el('conn-status').textContent = 'SEM TOKEN';
+  el('conn-status').className = '';
+});
 socket.on('connect', () => {
   el('conn-status').textContent = 'ONLINE';
   el('conn-status').className = 'online';
