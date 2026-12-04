@@ -940,6 +940,46 @@ class Executor:
                 return status
             time.sleep(self._maker_poll_s)
 
+    def _alertar_entrada(self, tipo: str, msg: str) -> None:
+        """bot_event CRITICAL de entrada que deixou algo vivo/sem protecao."""
+        print(f"\033[91m[EXEC] {msg}\033[0m")
+        health.increment_metric("ordens_erro")
+        try:
+            database.salvar_bot_event(
+                tipo, msg, service="executor", symbol=self.symbol, severity="CRITICAL"
+            )
+        except Exception:
+            print(f"[EXEC] AVISO: bot_event {tipo} nao foi gravado")
+
+    def _resolver_limit_nao_preenchida(self, resp: dict) -> dict:
+        """Entrada LIMIT (MAKER_FIRST=false) que nao preencheu na hora.
+
+        A ordem e GTC: antes, `abrir_long` so retornava False e a deixava VIVA
+        no book — se preenchesse depois, a moeda entrava na conta sem posicao e
+        sem stop. Agora: cancela, re-consulta o estado pos-cancel (pega fill
+        entre o envio e o cancel) e devolve o que de fato executou.
+        """
+        order_id = resp["orderId"]
+        cancelou = self._cancelar_ordem_exchange(order_id)
+        status = self._status_ordem(order_id) or resp
+        st = status.get("status")
+        exec_qty = float(status.get("executedQty", 0) or 0)
+
+        if not cancelou and st not in _STATUS_TERMINAL:
+            self._alertar_entrada(
+                "limit_cancel_nao_confirmado",
+                f"{self.symbol}: LIMIT de entrada orderId={order_id} NAO confirmou "
+                f"cancelamento (status={st}, executedQty={exec_qty}). Pode preencher "
+                f"depois sem posicao/stop — conferir/cancelar manualmente na Binance.",
+            )
+            return {"erro": "LIMIT nao cancelada", "executedQty": exec_qty}
+
+        if st == "FILLED" or exec_qty >= self._min_qty:
+            if st != "FILLED":
+                print(f"[EXEC] LIMIT parcial: {exec_qty} executado, restante cancelado")
+            return {**status, "status": "FILLED", "executedQty": exec_qty}
+        return {"erro": f"LIMIT nao preencheu (status={st})", "executedQty": exec_qty}
+
     def _alertar_maker_ordem_viva(self, order_id, status):
         """Cancel do maker nao confirmado e ordem nao terminal: ela pode seguir
         viva no book e preencher depois, fora da posicao que o bot conhece.
@@ -1106,9 +1146,21 @@ class Executor:
             # Limite ligeiramente acima (cruza o book = taker, garante execução)
             preco_limit = self._arredondar_preco(preco_entrada * 1.001)
             resp = self._enviar_ordem("BUY", tamanho_btc, preco_limit, "LIMIT")
+            if not self.simulacao and "orderId" in resp and resp.get("status") != "FILLED":
+                resp = self._resolver_limit_nao_preenchida(resp)
 
         if resp.get("status") != "FILLED" and not self.simulacao:
             print(f"[EXEC] Ordem nao preenchida: {resp}")
+            residuo = float(resp.get("executedQty", 0) or 0)
+            if residuo > 0:
+                # Comprou algo, mas abaixo do minimo para abrir posicao/stop.
+                # Antes isto saia calado: moeda na conta, sem posicao e sem stop.
+                self._alertar_entrada(
+                    "entrada_residuo_sem_stop",
+                    f"{self.symbol}: entrada nao concluida mas {residuo} foi EXECUTADO "
+                    f"(abaixo do minimo para posicao/stop). Saldo sem protecao — "
+                    f"conferir na Binance. resp={resp}",
+                )
             return False
 
         # Mesma regra da saida: o preco medio REALMENTE executado. Num LIMIT que
