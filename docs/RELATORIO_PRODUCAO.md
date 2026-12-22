@@ -149,7 +149,7 @@ vazios `core/`, `execution/`, `infra/`, `ai/` (só `__init__.py` — candidatos 
 | ML honesto (E-10) | 🟡 | 🟡 | Base viva de cv_auc (tempo) + decisão do piso MLP 0,55 |
 | Sentimento (E-9) | 🔴 | 🟢 | — |
 | Qualidade/CI (M-1) | 🔴 | 🟢 | — |
-| Segurança operacional | 🟡 | 🟢 | **FECHADA em 2026-08-13**: `...P9A2h` (vazada no git) e `...6kpYs` revogadas; chave nova `...A1vz7` endurecida e verificada ao vivo — spot ✓, saque ✗, IP restrito a `170.254.73.32` ✓. De brinde, o `testar_api.py` ganhou o contrato de nomes que o impedia de denunciar chave com saque |
+| Segurança operacional | 🟡 | 🟢 | **FECHADA em 2026-08-13**: a chave vazada no git e a que a sucedeu foram revogadas; chave nova endurecida e verificada ao vivo — spot ✓, saque ✗, IP restrito ao IP fixo da máquina ✓. De brinde, o `testar_api.py` ganhou o contrato de nomes que o impedia de denunciar chave com saque |
 
 ---
 
@@ -166,8 +166,8 @@ fase 3 é meses e é a única que decide.
 | # | Ação | Comando/local | Por quê agora |
 |---|---|---|---|
 | 1 | **Configurar token Telegram real** | `.env`: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` + restart | O canal de escalonamento está gritando `alerta_nao_entregue` CRITICAL desde 2026-08-10. Custo zero, fecha I-9 |
-| 2 | **Revogar a chave `...P9A2h`** | painel Binance | Está no histórico git público do repo (`3c0fc70`). Enquanto viver, é credencial vazada ativa |
-| 3 | IP allowlist na chave ativa `...6kpYs` | painel Binance | Reduz o raio de qualquer vazamento futuro |
+| 2 | **Revogar a chave vazada** | painel Binance | Está no histórico git público do repo (`3c0fc70`). Enquanto viver, é credencial vazada ativa |
+| 3 | IP allowlist na chave ativa | painel Binance | Reduz o raio de qualquer vazamento futuro |
 | 4 | Rodar as provas Postgres (12 testes) | `createdb bxbot_teste` → `DATABASE_URL_TESTE=... pytest tests/test_migrador_postgres_real.py tests/test_database_postgres.py -v` | Fecha o critério de saída de I-13. Isolado por schema — não toca produção nem se apontado errado |
 | 5 | Purga de retenção | `python scripts/purgar_retencao.py --confirmar` e, com worker parado, `--vacuum` | 1,85 M linhas (63% dos 375 MB) arquivadas e removidas; dump verificado antes do DELETE |
 | 6 | Decidir piso MLP 0,55 | — | **Evidência medida (2026-08-12, `model_metricas`)**: MLP/BTCUSDT cv_auc 0,5777 ±0,018 (antes 0,5685) — fraco, mas ACIMA do piso 0,55 cogitado; XGBoost 0,585–0,626. Com o piso em 0,55, o MLP de hoje passa. A decisão virou: aceitar 0,55, subir o piso, ou reduzir o peso |

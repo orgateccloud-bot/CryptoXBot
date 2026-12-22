@@ -188,7 +188,7 @@ primeira ordem, ou pior, dimensiona sobre um número errado.
 | Pré-condição | Como verificar | Estado em 2026-07-26 |
 |---|---|---|
 | Chave com `enableSpotAndMarginTrading` | `python binance_conta.py` → `restricoes_chave` | ❌ **False** — chave é read-only |
-| USDT suficiente na Spot (é a moeda de entrada) | idem → `saldos` | ❌ **0.00000075** (pó). O valor está em BTC (0.0207 ≈ $1.339) |
+| USDT suficiente na Spot (é a moeda de entrada) | idem → `saldos` | ❌ **pó** (< 0,000001 USDT). O valor da conta está em BTC (quantia omitida: repositório público) |
 | `ipRestrict` ligado na chave | idem → `restrito_por_ip` | ❌ **False** |
 
 Notas que custaram tempo para descobrir e não devem ser redescobertas:

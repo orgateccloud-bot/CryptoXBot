@@ -39,8 +39,8 @@ Nenhum item abaixo antecipa, substitui ou pressiona essa sequência.
   `pode_sacar=False` · `pode_futures=False` · `restrito_por_ip=True` —
   menor privilégio correto. (Lembrete: `canTrade` da CONTA não é a
   permissão da CHAVE; a fonte é `restricoes_chave()`.)
-- **Saldos**: BTC 0.02071317 (≈ $1.5k) · ETH 0.0008 · FDUSD 0.96 ·
-  **USDT ≈ 0**. O bot compra pares xUSDT com USDT ⇒ **o paper está
+- **Saldos**: a conta tem ativo-base (BTC) e resíduos, mas
+  **USDT ≈ 0** (valores omitidos: repositório público). O bot compra pares xUSDT com USDT ⇒ **o paper está
   travado no gate "Saldo insuficiente (< $10)"** — e a Etapa 2 exige
   paper operando. Destravar é decisão do operador (converter algo de
   BTC→USDT na Binance, depositar, ou aprovar um capital fixo de

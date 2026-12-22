@@ -72,7 +72,7 @@ CONTA_OK = {
     "canTrade": True,
     "permissions": ["TRD_GRP_066"],
     "balances": [
-        {"asset": "BTC", "free": "0.02071317", "locked": "0.00000000"},
+        {"asset": "BTC", "free": "0.01000000", "locked": "0.00000000"},
         {"asset": "USDT", "free": "0.00000075", "locked": "0.00000000"},
         {"asset": "ETH", "free": "0.00000000", "locked": "0.00000000"},
     ],

@@ -3,9 +3,12 @@
 # Uso:  powershell -ExecutionPolicy Bypass -File scripts\instalar-servico-book.ps1
 
 $ErrorActionPreference = "Stop"
-$py   = "C:\Users\Veloso\AppData\Local\Programs\Python\Python312\python.exe"
-$repo = "D:\01_Projetos_Ativos\Geladeira\BinanceXBot"
-$nssm = "C:\ProgramData\chocolatey\bin\nssm.exe"
+# Sem caminhos absolutos da maquina do operador (repo publico): a raiz e a pasta
+# acima deste script; Python e NSSM vem de BXBOT_PYTHON / BXBOT_NSSM ou do PATH.
+# O servico roda como LocalSystem, entao o Python e gravado por caminho COMPLETO.
+$repo = Split-Path -Parent $PSScriptRoot
+$py   = if ($env:BXBOT_PYTHON) { $env:BXBOT_PYTHON } else { (Get-Command python).Source }
+$nssm = if ($env:BXBOT_NSSM)   { $env:BXBOT_NSSM }   else { (Get-Command nssm).Source }
 
 New-Item -ItemType Directory -Force "$repo\logs" | Out-Null
 

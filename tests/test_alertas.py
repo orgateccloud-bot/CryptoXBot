@@ -181,6 +181,49 @@ class TestFalhaDeEntregaNaoESilenciosa:
         assert ok is False
         assert "ConnectTimeout" in detalhe
 
+    def test_erro_de_rede_nao_vaza_o_token(self, token_valido, monkeypatch, capsys):
+        """A excecao do requests traz a URL, e a URL traz o token no caminho.
+
+        Reproduz a mensagem real ("Max retries exceeded with url:
+        /bot<TOKEN>/sendMessage"): o token nao pode chegar ao stdout, ao
+        detalhe devolvido nem ao bot_event (que /api/bot_events serve).
+        """
+        token = telegram_bot.TELEGRAM_TOKEN
+        eventos = []
+
+        def _explode(url, *a, **k):
+            assert token in url  # a premissa do teste: o token esta na URL
+            caminho = url.split("api.telegram.org", 1)[1]
+            raise telegram_bot.requests.exceptions.ConnectionError(
+                f"HTTPSConnectionPool(host='api.telegram.org', port=443): "
+                f"Max retries exceeded with url: {caminho}"
+            )
+
+        monkeypatch.setattr(telegram_bot.requests, "post", _explode)
+        monkeypatch.setattr(database, "salvar_bot_event", lambda t, m, **k: eventos.append(m))
+        ok, detalhe = telegram_bot._enviar("oi", devolver_detalhe=True)
+        assert ok is False
+        assert "ConnectionError" in detalhe  # o diagnostico continua util
+        assert "sendMessage" in detalhe
+        assert len(eventos) == 1
+        for texto in (detalhe, eventos[0], capsys.readouterr().out):
+            assert token not in texto
+
+    def test_corpo_http_nao_vaza_o_token(self, token_valido, monkeypatch, capsys):
+        """Um proxy ou pagina de erro pode ecoar a URL pedida no corpo."""
+        token = telegram_bot.TELEGRAM_TOKEN
+        eventos = []
+        monkeypatch.setattr(
+            telegram_bot.requests,
+            "post",
+            lambda *a, **k: _RespostaFake(502, f"Bad Gateway: /bot{token}/sendMessage"),
+        )
+        monkeypatch.setattr(database, "salvar_bot_event", lambda t, m, **k: eventos.append(m))
+        ok, detalhe = telegram_bot._enviar("oi", devolver_detalhe=True)
+        assert ok is False and "502" in detalhe
+        for texto in (detalhe, eventos[0], capsys.readouterr().out):
+            assert token not in texto
+
     def test_debounce_evita_flood_de_eventos(self, token_valido, monkeypatch):
         """Os call sites disparam por ciclo; um evento por falha inundaria a tabela."""
         eventos = []

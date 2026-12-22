@@ -128,9 +128,12 @@ jobs:
 
       - name: Run pip-audit
         # Sem `|| true`: uma CVE nova em dependencia tem que parar o pipeline.
-        # PYSEC-2026-3447 (setuptools < 83.0.0) e o unico achado historico e
-        # esta resolvido pelo pin acima.
-        run: pip-audit --desc
+        # `-r requirements.txt`: audita as dependencias DO PROJETO (com as
+        # transitivas resolvidas). Sem o `-r`, o pip-audit olhava so o ambiente
+        # do job, onde o requirements.txt nunca foi instalado: o verde nao dizia
+        # nada sobre o bot. Flask 3.1.0, python-socketio 5.16.1 e requests
+        # 2.32.5 ficaram fixados com CVE conhecida sem que este job acusasse.
+        run: pip-audit -r requirements.txt --desc
 
       - name: Run Safety check
         run: safety check --json || true
