@@ -57,8 +57,25 @@ def token_configurado() -> bool:
     return not any(p in baixo for p in _PLACEHOLDERS)
 
 
+def _sem_token(texto: str) -> str:
+    """Remove o token do bot de um texto que vai para log, banco ou painel.
+
+    A URL da API do Telegram carrega o token no CAMINHO (`/bot<TOKEN>/...`), e
+    as excecoes de rede do `requests`/`urllib3` reproduzem esse caminho na
+    mensagem ("Max retries exceeded with url: /bot<TOKEN>/sendMessage"). Sem
+    este filtro, uma simples queda de rede gravava o token no stdout do
+    servico, em `bot_events` e, dali, em `/api/bot_events`.
+    """
+    texto = str(texto)
+    if TELEGRAM_TOKEN:
+        texto = texto.replace(TELEGRAM_TOKEN, "<token>")
+    return texto
+
+
 def _registrar_falha_de_entrega(detalhe: str) -> None:
     """Grava a falha em bot_events, com debounce. NUNCA levanta."""
+    # Ultima barreira: nenhum chamador grava o token, mesmo que esqueca o filtro.
+    detalhe = _sem_token(detalhe)
     agora = time.time()
     with _lock_envio:
         novo = not _estado_envio["em_falha"]
@@ -105,7 +122,7 @@ def _enviar(mensagem, *, devolver_detalhe: bool = False):
             timeout=10,
         )
     except Exception as e:
-        detalhe = f"{type(e).__name__}: {e}"
+        detalhe = _sem_token(f"{type(e).__name__}: {e}")
         print(f"[TELEGRAM] Erro de rede: {detalhe}")
         _registrar_falha_de_entrega(detalhe)
         return (False, detalhe) if devolver_detalhe else False
@@ -127,7 +144,7 @@ def _enviar(mensagem, *, devolver_detalhe: bool = False):
     # encontrado, bot bloqueado) e era descartado.
     corpo = ""
     try:
-        corpo = str(r.text)[:200]
+        corpo = _sem_token(r.text)[:200]
     except Exception:
         pass
     detalhe = f"HTTP {r.status_code} — {corpo}"
